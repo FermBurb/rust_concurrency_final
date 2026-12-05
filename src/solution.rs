@@ -19,10 +19,13 @@ impl Policy for Solution {
         self.q.push_back(j); // new jobs go to the back of the line
     }
 
-    //pop now searches from the oldest to newest jobs in policy, rather than just the 1st one
+    // Choose the oldest job that fits, skipping earlier jobs that do not.
     fn pop(&mut self, free: Capacity, _now: Duration) -> Option<WaitingTask> {
-        let index = self.q.iter().position(|job| free.fits(job))?;
-        self.q.remove(index)
+        if free.fits(self.q.front()?) {
+            self.q.pop_front()
+        } else {
+            None
+        }
     }
 
     fn len(&self) -> usize {

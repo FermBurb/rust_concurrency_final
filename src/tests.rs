@@ -330,8 +330,8 @@ fn workers_execute_tasks_concurrently() {
 }
 
 #[test]
-//tests if pop finds a job available for the budget, if not it should check the next job after rather than wait at the 1st job
-fn dispatches_earliest_waiting_task_that_fits() {
+// Tests that pop skips jobs that do not fit, then chooses the oldest fitting job.
+fn dispatches_oldest_waiting_task_that_fits() {
     let waiting = |id, cpu_cost| WaitingTask {
         task: Task {
             id,
@@ -344,15 +344,57 @@ fn dispatches_earliest_waiting_task_that_fits() {
 
     let mut policy = Solution::default();
     policy.push(waiting(1, 60));
-    policy.push(waiting(2, 10));
+    policy.push(waiting(2, 35));
+    policy.push(waiting(3, 10));
+    policy.push(waiting(4, 60));
 
-    let next = policy
-        .pop(Capacity { slots: 1, budget: 40 }, Duration::ZERO)
-        .unwrap();
-    assert_eq!(next.task.id, 2);
+    let free = Capacity {
+        slots: 1,
+        budget: 40,
+    };
+    for expected_id in [2, 3] {
+        let next = policy.pop(free, Duration::ZERO).unwrap();
+        assert_eq!(next.task.id, expected_id);
+    }
 
-    let next = policy
-        .pop(Capacity { slots: 1, budget: 100 }, Duration::ZERO)
-        .unwrap();
-    assert_eq!(next.task.id, 1);
+    assert!(policy.pop(free, Duration::ZERO).is_none());
+    assert_eq!(policy.len(), 2);
+    let more_capacity = Capacity {
+        slots: 1,
+        budget: 60,
+    };
+    for expected_id in [1, 4] {
+        let next = policy.pop(more_capacity, Duration::ZERO).unwrap();
+        assert_eq!(next.task.id, expected_id);
+    }
+}
+
+
+#[test]
+//tests if soltuion code is faster than baseline
+#[ignore = "runs the full generated workload twice; timing is informational"]
+fn compare_current_solution_with_baseline() {
+    let workload = workload::generate_workload();
+
+    let baseline_report =
+        engine::run_workload(workload.clone(), Baseline::default()).unwrap();
+    let solution_report =
+        engine::run_workload(workload, Solution::default()).unwrap();
+
+    let baseline = baseline_report.makespan().as_secs_f64();
+    let current = solution_report.makespan().as_secs_f64();
+    let time_saved = 100.0 * (baseline - current) / baseline;
+
+    let verdict = if current < baseline {
+        "FASTER"
+    } else if current > baseline {
+        "SLOWER"
+    } else {
+        "SAME"
+    };
+
+    println!(
+        "Current Solution: {verdict} | baseline {baseline:.3}s \
+         | current {current:.3}s | time saved {time_saved:+.2}%"
+    );
 }
