@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use crate::client::policy::{Capacity, Policy, WaitingTask};
 use crate::client::recording::{Counters, TaskRecord};
-use crate::client::workload::{NUM_WORKERS, Task};
+use crate::client::workload::{NUM_WORKERS, Task, CPU_BUDGET};
 use crate::engine::Pool;
 
 // my job manager!! first come first served, like the line at the store.
@@ -19,14 +19,10 @@ impl Policy for Solution {
         self.q.push_back(j); // new jobs go to the back of the line
     }
 
-    fn pop(&mut self, f: Capacity, _t: Duration) -> Option<WaitingTask> {
-        if self.q.is_empty() {
-            return None;
-        }
-        if f.fits(&self.q[0]) {
-            return self.q.pop_front();
-        }
-        None // front job doesnt fit so everybody waits. NO CUTTING
+    //pop now searches from the oldest to newest jobs in policy, rather than just the 1st one
+    fn pop(&mut self, free: Capacity, _now: Duration) -> Option<WaitingTask> {
+        let index = self.q.iter().position(|job| free.fits(job))?;
+        self.q.remove(index)
     }
 
     fn len(&self) -> usize {
@@ -38,21 +34,26 @@ impl Policy for Solution {
 impl Solution {
     // job got sent to a worker so it takes a worker. budget is NOT counted here on purpose!!
     // the job is just sitting in the channel so why would it use budget. see on_start
-    pub(crate) fn on_dispatch(c: &mut Counters, _t: &Task) {
+
+    //this guy above me is mildly stupid
+    //the manager already checks if there is enough space in cpu to accept a job
+    //if there is, it calls on_dispatch, therefore on_dispatch should reserve a cpu spot
+    //if instead on_start reserves the cpu spots, it run risk of reserving the spot too late
+    //where manager may already have found another job to reserve eventhough there is no space in cpu
+    pub(crate) fn on_dispatch(c: &mut Counters, t: &Task) {
         c.workers_reserved += 1;
+        c.cpu_reserved += t.cpu_cost;
         c.dispatched += 1;
-        if c.workers_reserved > c.peak_workers {
-            c.peak_workers = c.workers_reserved;
-        }
+
+        //used for tests
+        c.peak_workers = c.peak_workers.max(c.workers_reserved);
+        c.peak_cpu = c.peak_cpu.max(c.cpu_reserved);
     }
 
     // ok NOW the job is actually running so NOW it uses budget. zero wasted budget
-    pub(crate) fn on_start(c: &mut Counters, t: &Task) {
+    pub(crate) fn on_start(c: &mut Counters, _t: &Task) {
         c.started += 1;
-        c.cpu_reserved += t.cpu_cost;
-        if c.cpu_reserved > c.peak_cpu {
-            c.peak_cpu = c.cpu_reserved;
-        }
+       
     }
 
     // how many workers and how much budget are free. the min(100) is just so it cant
@@ -60,16 +61,26 @@ impl Solution {
     pub(crate) fn free_cap(c: &Counters) -> Capacity {
         Capacity {
             slots: NUM_WORKERS - c.workers_reserved,
-            budget: 100 - c.cpu_reserved.min(100),
+            budget: CPU_BUDGET - c.cpu_reserved,
         }
     }
 
     // e = nothing waiting, z = producer is done.
     // ALSO stop when every job that came in is finished. jobs come nonstop so that
     // means we are done. this way it never gets stuck at the end!!
-    pub(crate) fn should_stop(c: &Counters, e: bool, z: bool) -> bool {
-        let d = c.completed > 0 && c.completed == c.arrived;
-        e && (z || d)
+
+    //e is when there are no jobs waiting to be taken
+    //z is when the producer is not adding anymore jobs in the channel
+    //d states to be when all jobs from the workers are completed
+
+    //this risks a moment where during normal operation
+    //all jobs handed out could have a chance of being finished by the workers
+    //while at the same time, the producer has not yet added a job in policy
+    //this results in should_stop tricking the manager to belive there is no more jobs to hand out
+    //leaving the jobs yet to be added by the producer to be ignored
+    //therefore, d is unnecessary
+    pub(crate) fn should_stop(_c: &Counters, e: bool, z: bool) -> bool {
+        e && z
     }
 
     // every worker grabs the next job and runs it. while let is shorter than a loop

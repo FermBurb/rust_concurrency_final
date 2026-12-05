@@ -328,3 +328,31 @@ fn workers_execute_tasks_concurrently() {
 
     assert!(has_overlap, "expected at least two tasks to execute at the same time");
 }
+
+#[test]
+//tests if pop finds a job available for the budget, if not it should check the next job after rather than wait at the 1st job
+fn dispatches_earliest_waiting_task_that_fits() {
+    let waiting = |id, cpu_cost| WaitingTask {
+        task: Task {
+            id,
+            kind: TaskKind::Io,
+            duration_ms: 20,
+            cpu_cost,
+        },
+        arrived_at: Duration::ZERO,
+    };
+
+    let mut policy = Solution::default();
+    policy.push(waiting(1, 60));
+    policy.push(waiting(2, 10));
+
+    let next = policy
+        .pop(Capacity { slots: 1, budget: 40 }, Duration::ZERO)
+        .unwrap();
+    assert_eq!(next.task.id, 2);
+
+    let next = policy
+        .pop(Capacity { slots: 1, budget: 100 }, Duration::ZERO)
+        .unwrap();
+    assert_eq!(next.task.id, 1);
+}
