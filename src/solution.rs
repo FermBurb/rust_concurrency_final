@@ -80,7 +80,32 @@ impl Solution {
         p: Arc<Pool>,
     ) -> Vec<TaskRecord> {
         let mut v = Vec::new();
-        while let Ok(x) = rx.lock().unwrap().recv() {
+
+        //while loop states a lock with "rx" when a job is taken by the worker
+        //but lock is never released until rx goes out of scope which is outside of the loop
+        //lock should be released before the worker actual works on the job to allow other workers to access the jobs
+
+        //locks can be released when it goes out of scope
+        
+        //replace the while loop with a normal loop
+        //create a "received" vaiable for the Ok(x) to use
+        //with another variable called "receiver" in its own scope declared by received, 
+        //where whatever result receiver finds, it will pass it on to "received"
+        //receiver will act as a messenger that tells all other 
+        //receivers to not deliver the "job" to "received" until this thread does
+
+        //-----------------------
+        loop{
+            let received = {
+                let receiver = rx.lock().unwrap();
+                receiver.recv()
+            };
+
+            let Ok(x) = received else{
+                break;
+            };
+        //-----------------------
+
             let t = x.task;
             let a = p.start_task(w, &t);
             t.run();

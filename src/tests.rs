@@ -309,3 +309,22 @@ fn compare_solution_with_baseline() {
         100.0 * (baseline - candidate) / baseline
     );
 }
+
+#[test]
+//tests if workers only hold locks while waiting for a job
+fn workers_execute_tasks_concurrently() {
+    let mut jobs = tasks(8, 10);
+    for job in &mut jobs {
+        job.duration_ms = 500;
+    }
+
+    let result = run_tasks(jobs, Duration::ZERO);
+
+    let has_overlap = result.tasks.iter().enumerate().any(|(i, first)| {
+        result.tasks.iter().skip(i + 1).any(|second| {
+            first.start < second.finish && second.start < first.finish
+        })
+    });
+
+    assert!(has_overlap, "expected at least two tasks to execute at the same time");
+}
