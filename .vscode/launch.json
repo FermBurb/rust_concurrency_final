@@ -1,0 +1,13 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug rust_concurrency_final",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/target/debug/rust_concurrency_final",
+      "args": [],
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}
