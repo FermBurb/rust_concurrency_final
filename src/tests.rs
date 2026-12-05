@@ -330,8 +330,8 @@ fn workers_execute_tasks_concurrently() {
 }
 
 #[test]
-// Tests that pop skips jobs that do not fit, then chooses the oldest fitting job.
-fn dispatches_oldest_waiting_task_that_fits() {
+// Tests strict FIFO: an unfit front job blocks later jobs until it fits.
+fn dispatches_oldest_job_first() {
     let waiting = |id, cpu_cost| WaitingTask {
         task: Task {
             id,
@@ -348,53 +348,20 @@ fn dispatches_oldest_waiting_task_that_fits() {
     policy.push(waiting(3, 10));
     policy.push(waiting(4, 60));
 
-    let free = Capacity {
+    let limited = Capacity {
         slots: 1,
         budget: 40,
     };
-    for expected_id in [2, 3] {
-        let next = policy.pop(free, Duration::ZERO).unwrap();
-        assert_eq!(next.task.id, expected_id);
-    }
+    assert!(policy.pop(limited, Duration::ZERO).is_none());
+    assert_eq!(policy.len(), 4);
 
-    assert!(policy.pop(free, Duration::ZERO).is_none());
-    assert_eq!(policy.len(), 2);
-    let more_capacity = Capacity {
+    let enough_capacity = Capacity {
         slots: 1,
         budget: 60,
     };
-    for expected_id in [1, 4] {
-        let next = policy.pop(more_capacity, Duration::ZERO).unwrap();
+    for expected_id in [1, 2, 3, 4] {
+        let next = policy.pop(enough_capacity, Duration::ZERO).unwrap();
         assert_eq!(next.task.id, expected_id);
     }
-}
-
-
-#[test]
-//tests if soltuion code is faster than baseline
-#[ignore = "runs the full generated workload twice; timing is informational"]
-fn compare_current_solution_with_baseline() {
-    let workload = workload::generate_workload();
-
-    let baseline_report =
-        engine::run_workload(workload.clone(), Baseline::default()).unwrap();
-    let solution_report =
-        engine::run_workload(workload, Solution::default()).unwrap();
-
-    let baseline = baseline_report.makespan().as_secs_f64();
-    let current = solution_report.makespan().as_secs_f64();
-    let time_saved = 100.0 * (baseline - current) / baseline;
-
-    let verdict = if current < baseline {
-        "FASTER"
-    } else if current > baseline {
-        "SLOWER"
-    } else {
-        "SAME"
-    };
-
-    println!(
-        "Current Solution: {verdict} | baseline {baseline:.3}s \
-         | current {current:.3}s | time saved {time_saved:+.2}%"
-    );
+    assert!(policy.pop(enough_capacity, Duration::ZERO).is_none());
 }

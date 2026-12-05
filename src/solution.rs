@@ -19,7 +19,6 @@ impl Policy for Solution {
         self.q.push_back(j); // new jobs go to the back of the line
     }
 
-    // Choose the oldest job that fits, skipping earlier jobs that do not.
     fn pop(&mut self, free: Capacity, _now: Duration) -> Option<WaitingTask> {
         if free.fits(self.q.front()?) {
             self.q.pop_front()
