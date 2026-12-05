@@ -14,17 +14,51 @@ pub(crate) struct Solution {
     q: VecDeque<WaitingTask>,
 }
 
+
 impl Policy for Solution {
     fn push(&mut self, j: WaitingTask) {
         self.q.push_back(j); // new jobs go to the back of the line
     }
 
+    //pop now first searches for the largest job the budget is able to allow
+    //if that search fails, it resumes to resorts to FIFO to level with baseline
+    //to keep workers mostly busy, some workers would occasionally deal with the cheapest jobs
+    //but these workers only take these jobs when there is a spot available, and the previous searches has failed
     fn pop(&mut self, free: Capacity, _now: Duration) -> Option<WaitingTask> {
-        if free.fits(self.q.front()?) {
-            self.q.pop_front()
-        } else {
-            None
+
+        let available_workers = free.slots;
+
+        let largest = self.q.iter().enumerate()
+            .max_by_key(|(_, job)| job.task.duration_ms)
+            .map(|(index, _)| index);
+
+        let smallest = self.q.iter().enumerate()
+            .min_by_key(|(_, job)| job.task.duration_ms)
+            .map(|(index, _)| index);
+
+        
+        if let Some(index) = largest {
+            if free.fits(&self.q[index]) {
+                return self.q.remove(index);
+            }
         }
+
+        if let Some(front) = self.q.front() {
+            if free.fits(front) {
+                return self.q.pop_front();
+            }
+        }
+        
+        
+        if available_workers == 1{            
+            if let Some(index) = smallest {
+                if free.fits(&self.q[index]) {
+                    return self.q.remove(index);
+                }
+            }
+        }
+
+        None
     }
 
     fn len(&self) -> usize {

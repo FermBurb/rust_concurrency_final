@@ -330,38 +330,75 @@ fn workers_execute_tasks_concurrently() {
 }
 
 #[test]
-// Tests strict FIFO: an unfit front job blocks later jobs until it fits.
-fn dispatches_oldest_job_first() {
-    let waiting = |id, cpu_cost| WaitingTask {
+fn prioritizes_longest_then_fifo_then_shortest_with_few_slots() {
+    let waiting = |id, duration_ms, cpu_cost| WaitingTask {
         task: Task {
             id,
             kind: TaskKind::Io,
-            duration_ms: 20,
+            duration_ms,
             cpu_cost,
         },
         arrived_at: Duration::ZERO,
     };
 
-    let mut policy = Solution::default();
-    policy.push(waiting(1, 60));
-    policy.push(waiting(2, 35));
-    policy.push(waiting(3, 10));
-    policy.push(waiting(4, 60));
+    let mut longest_first = Solution::default();
+    longest_first.push(waiting(1, 50, 10));
+    longest_first.push(waiting(2, 300, 10));
+    longest_first.push(waiting(3, 100, 10));
+    let selected = longest_first
+        .pop(
+            Capacity {
+                slots: 3,
+                budget: 25,
+            },
+            Duration::ZERO,
+        )
+        .unwrap();
+    assert_eq!(selected.task.id, 2);
 
-    let limited = Capacity {
-        slots: 1,
-        budget: 40,
-    };
-    assert!(policy.pop(limited, Duration::ZERO).is_none());
-    assert_eq!(policy.len(), 4);
+    let mut fifo_fallback = Solution::default();
+    fifo_fallback.push(waiting(1, 50, 10));
+    fifo_fallback.push(waiting(2, 300, 35));
+    fifo_fallback.push(waiting(3, 100, 10));
+    let selected = fifo_fallback
+        .pop(
+            Capacity {
+                slots: 3,
+                budget: 25,
+            },
+            Duration::ZERO,
+        )
+        .unwrap();
+    assert_eq!(selected.task.id, 1);
 
-    let enough_capacity = Capacity {
-        slots: 1,
-        budget: 60,
-    };
-    for expected_id in [1, 2, 3, 4] {
-        let next = policy.pop(enough_capacity, Duration::ZERO).unwrap();
-        assert_eq!(next.task.id, expected_id);
-    }
-    assert!(policy.pop(enough_capacity, Duration::ZERO).is_none());
+    let mut shortest_fallback = Solution::default();
+    shortest_fallback.push(waiting(1, 100, 35));
+    shortest_fallback.push(waiting(2, 50, 10));
+    shortest_fallback.push(waiting(3, 300, 35));
+    let selected = shortest_fallback
+        .pop(
+            Capacity {
+                slots: 1,
+                budget: 30,
+            },
+            Duration::ZERO,
+        )
+        .unwrap();
+    assert_eq!(selected.task.id, 2);
+
+    let mut too_many_slots = Solution::default();
+    too_many_slots.push(waiting(1, 100, 35));
+    too_many_slots.push(waiting(2, 50, 10));
+    too_many_slots.push(waiting(3, 300, 35));
+    assert!(
+        too_many_slots
+            .pop(
+                Capacity {
+                    slots: 2,
+                    budget: 15,
+                },
+                Duration::ZERO,
+            )
+            .is_none()
+    );
 }
