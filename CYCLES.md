@@ -20,7 +20,7 @@
 ## Cycle 2: Repeat the baseline comparison
 
 Ran the same comparison command four times sequentially. Each run compares both
-policies on the same generated workload; each run uses a different randomized
+policies where each run uses a different randomized
 workload.
 
 | Run | Baseline makespan | Solution makespan | Time saved |
