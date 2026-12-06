@@ -6,9 +6,8 @@ Step 0: Perplexity
 
 Step 1: Comprehension
 
-Ran the same comparison command four times sequentially. Each run compares both
-policies where each run uses a different randomized
-workload.
+  - After a bit of reviewing, I have come to understand quite a bit of the code, but of course not all of it. I used AI to explain some of the parts I was still unsure about, especially where certain pointers were going and what the declared functions and structures were supposed to represent. I also used it to help me understand how to read and create the tests.
+  - From there, I looked at the parts inside Solution where the previous programmer said certain problems were not really problems. Before changing anything, I ran all the tests to see which ones were failing. Several failures pointed toward the complaints that were being ignored, so that gave me a place to start making corrections.
 
 Step 2: Engagement
 
@@ -97,7 +96,15 @@ Cycle 6: Comparing Policy Performance
 
 Step 3: Discourse
 
-  Review and summarize how your peer's solution compare to yours
+  I compared my solution with Joel's solution. We both fixed the same three problems with worker locking, CPU budget reservation, and the scheduler stopping too early. His approach and mine handled scheduling differently.
+
+  Joel first tried first-fit scheduling instead of FIFO. The first-fit attempt was slower than Baseline. After that, he tried prioritizing CPU jobs and longer CPU jobs, but those attempts were also slower. His final solution prioritized longer CPU jobs while reserving enough room for expensive jobs.
+
+  Joel's final reserved-CPU-capacity method went from 38.324 seconds to 36.159 seconds, a 5.65% improvement. He also tried first-fit at 42.946 seconds versus 44.963 seconds for the solution, CPU priority at 40.465 seconds versus 41.909 seconds, and longest CPU jobs first at 41.557 seconds versus 43.661 seconds. Those three attempts were slower than Baseline.
+
+  His result is not directly comparable to my result because we used separate workloads. My final benchmark improved from 39.170 seconds to 38.636 seconds, saving 1.36%, and my four later runs saved between 2.62% and 3.50%. Joel reported around a 9% improvement across five benchmarks with his 2 CPU and 3 IO or 1 CPU and 6 IO switching approach.
+
+  Comparing the solutions showed me that there is more than one way to keep the workers and CPU budget balanced.
 
 Step 4: Reflections
 
